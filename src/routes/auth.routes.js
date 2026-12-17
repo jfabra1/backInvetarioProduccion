@@ -6,7 +6,7 @@ import { configuracionLimitadorAuth } from "../hooks/rateLimiter.hook.js";
 // automática. Tenían límites propios (120 y 60 cada 15 min por IP) MÁS BAJOS
 // que el global, y al agotarse el front cerraba la sesión del usuario.
 // Usan el mismo límite que el global.
-const limiteSesion = { max: Number(process.env.RATE_LIMIT_MAX) || 300, timeWindow: "15 minutes" };
+const limiteSesion = { max: Number(process.env.RATE_LIMIT_MAX) || 1000, timeWindow: "15 minutes" };
 import {
   schemaLogin,
   schemaRenovarToken,

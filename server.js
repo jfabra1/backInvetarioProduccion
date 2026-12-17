@@ -25,6 +25,9 @@ const obtenerIpsIPv4Locales = () => {
 };
 
 const aplicacion = Fastify({
+  // Detrás de un proxy (nginx, Docker, etc.) request.ip sería siempre la del
+  // proxy; con TRUST_PROXY=true se toma la IP real de X-Forwarded-For.
+  trustProxy: process.env.TRUST_PROXY === "true",
   logger: {
     level: process.env.NODE_ENV === "production" ? "info" : "debug",
     transport:
@@ -148,9 +151,26 @@ const iniciar = async () => {
     });
 
     // 3. Rate Limiting global
+    // El límite se cuenta por usuario autenticado (id del JWT verificado) y
+    // no por IP: en una oficina todos los equipos salen por la misma IP
+    // pública (o la del proxy), así que con clave por IP todos compartían un
+    // único cupo y el 429 aparecía a cada rato. Sin token válido (login,
+    // recuperación) se usa la IP.
     await aplicacion.register(import("@fastify/rate-limit"), {
-      max: Number(process.env.RATE_LIMIT_MAX) || 300,
+      max: Number(process.env.RATE_LIMIT_MAX) || 1000,
       timeWindow: "15 minutes",
+      keyGenerator: (request) => {
+        const cabecera = request.headers.authorization;
+        if (cabecera?.startsWith("Bearer ")) {
+          try {
+            const { id } = aplicacion.jwt.verify(cabecera.slice(7));
+            if (id) return `usuario:${id}`;
+          } catch {
+            // token inválido o expirado: se limita por IP
+          }
+        }
+        return `ip:${request.ip}`;
+      },
       errorResponseBuilder: (_request, _context) => ({
         statusCode: 429,
         status: "fail",
